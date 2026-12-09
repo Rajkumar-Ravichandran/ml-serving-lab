@@ -11,13 +11,19 @@ from typing import Self
 
 class LatencyStore:
     def __init__(self, window: int = 2000) -> None:
+        if not isinstance(window, int) or isinstance(window, bool) or window < 1:
+            raise ValueError("window must be a positive integer")
         self._lock = threading.Lock()
         self._durations_ms: deque[float] = deque(maxlen=window)
         self._count = 0
 
     def record(self, duration_ms: float) -> None:
+        if not isinstance(duration_ms, (int, float)) or isinstance(duration_ms, bool):
+            raise TypeError("duration_ms must be a number")
+        if not math.isfinite(duration_ms) or duration_ms < 0:
+            raise ValueError("duration_ms must be finite and non-negative")
         with self._lock:
-            self._durations_ms.append(duration_ms)
+            self._durations_ms.append(float(duration_ms))
             self._count += 1
 
     def snapshot(self) -> dict[str, float]:
