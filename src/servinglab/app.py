@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import math
 from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Any
@@ -10,7 +11,7 @@ from typing import Any
 import joblib
 from fastapi import FastAPI, HTTPException
 from fastapi.responses import PlainTextResponse
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 from servinglab.metrics import LatencyStore, Timer
 
@@ -21,6 +22,13 @@ META_PATH = ARTIFACTS / "metadata.json"
 
 class PredictRequest(BaseModel):
     features: list[float] = Field(..., min_length=1, description="Feature vector in training order")
+
+    @field_validator("features")
+    @classmethod
+    def require_finite_features(cls, values: list[float]) -> list[float]:
+        if not all(math.isfinite(value) for value in values):
+            raise HTTPException(status_code=422, detail="features must contain only finite numbers")
+        return values
 
 
 class PredictResponse(BaseModel):
