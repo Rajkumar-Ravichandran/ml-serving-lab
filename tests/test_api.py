@@ -28,3 +28,7 @@ def test_health_and_predict() -> None:
         m = client.get("/metrics")
         assert m.status_code == 200
         assert "serving_request_count_total" in m.text
+
+        invalid = client.post("/v1/predict", json={"features": [1.0]})
+        assert invalid.status_code == 422
+        assert invalid.json()["detail"] == "expected 3 features, got 1"
