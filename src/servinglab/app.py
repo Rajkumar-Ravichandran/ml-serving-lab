@@ -23,6 +23,15 @@ META_PATH = ARTIFACTS / "metadata.json"
 class PredictRequest(BaseModel):
     features: list[float] = Field(..., min_length=1, description="Feature vector in training order")
 
+    @field_validator("features", mode="before")
+    @classmethod
+    def require_json_numbers(cls, values: Any) -> Any:
+        if isinstance(values, list) and any(
+            isinstance(value, bool) or not isinstance(value, (int, float)) for value in values
+        ):
+            raise ValueError("features must contain only JSON numbers")
+        return values
+
     @field_validator("features")
     @classmethod
     def require_finite_features(cls, values: list[float]) -> list[float]:
