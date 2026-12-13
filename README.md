@@ -1,6 +1,6 @@
 # ml-serving-lab
 
-Minimal **real-time** classifier API: versioned sklearn model, health check, Prometheus-style latency metrics.
+Minimal **real-time** classifier API: artifact-identified sklearn model, health check, Prometheus-style latency metrics. Each model version combines its UTC training date with the model file's SHA-256 digest. Startup checks the digest in metadata before it loads the model. If the model and metadata do not match, run `make train` to create a matching pair.
 
 ## Setup
 
@@ -24,7 +24,7 @@ Ship a model only when **latency and version** are observable on every request.
 
 ## Failure mode
 
-Cold start without `artifacts/` crashes at startup — intentional fail-fast.
+Cold start without `artifacts/`, or with a model and metadata pair that do not match, fails at startup. Run `make train` to create a valid pair.
 
 ## Critic
 

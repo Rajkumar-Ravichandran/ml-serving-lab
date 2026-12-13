@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 from datetime import UTC, datetime
 from pathlib import Path
@@ -14,6 +15,15 @@ from sklearn.preprocessing import StandardScaler
 
 ROOT = Path(__file__).resolve().parents[1]
 ARTIFACTS = ROOT / "artifacts"
+
+
+def artifact_identity(model_path: Path, trained_at: datetime) -> tuple[str, str]:
+    """Return a UTC-date version and SHA-256 digest for a model artifact."""
+    if trained_at.tzinfo is None or trained_at.utcoffset() is None:
+        raise ValueError("trained_at must include a timezone")
+    digest = hashlib.sha256(model_path.read_bytes()).hexdigest()
+    date = trained_at.astimezone(UTC).strftime("%Y.%m.%d")
+    return f"{date}+sha256:{digest}", digest
 
 
 def main() -> None:
@@ -37,10 +47,12 @@ def main() -> None:
     pipe.fit(x, y)
 
     ARTIFACTS.mkdir(parents=True, exist_ok=True)
-    version = datetime.now(UTC).strftime("%Y.%m.%d")
-    joblib.dump(pipe, ARTIFACTS / "model.joblib")
+    model_path = ARTIFACTS / "model.joblib"
+    joblib.dump(pipe, model_path)
+    version, digest = artifact_identity(model_path, datetime.now(UTC))
     meta = {
         "model_version": version,
+        "model_sha256": digest,
         "n_features": 3,
         "feature_names": ["usage", "tenure", "tickets"],
         "threshold": 0.5,

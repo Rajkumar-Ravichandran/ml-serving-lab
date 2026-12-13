@@ -1,0 +1,56 @@
+import json
+from datetime import UTC, datetime
+from pathlib import Path
+
+import joblib
+import pytest
+
+from scripts.train import artifact_identity
+from servinglab.app import load_model_artifacts
+
+
+def test_artifact_identity_changes_for_different_models_on_same_day(tmp_path: Path) -> None:
+    model_path = tmp_path / "model.joblib"
+    trained_at = datetime(2026, 12, 13, tzinfo=UTC)
+
+    model_path.write_bytes(b"model one")
+    first_version, first_digest = artifact_identity(model_path, trained_at)
+    model_path.write_bytes(b"model two")
+    second_version, second_digest = artifact_identity(model_path, trained_at)
+
+    assert first_version == f"2026.12.13+sha256:{first_digest}"
+    assert second_version == f"2026.12.13+sha256:{second_digest}"
+    assert first_digest != second_digest
+    assert first_version != second_version
+
+
+def test_startup_rejects_model_metadata_checksum_mismatch(tmp_path: Path) -> None:
+    model_path = tmp_path / "model.joblib"
+    metadata_path = tmp_path / "metadata.json"
+    model_path.write_bytes(b"replaced model artifact")
+    metadata_path.write_text(
+        json.dumps(
+            {
+                "model_version": "2026.12.13+sha256:" + "0" * 64,
+                "model_sha256": "0" * 64,
+            }
+        ),
+        encoding="utf-8",
+    )
+
+    with pytest.raises(RuntimeError, match="checksum does not match metadata"):
+        load_model_artifacts(model_path, metadata_path)
+
+
+def test_startup_loads_model_when_metadata_matches_artifact(tmp_path: Path) -> None:
+    model_path = tmp_path / "model.joblib"
+    metadata_path = tmp_path / "metadata.json"
+    joblib.dump({"model": "test"}, model_path)
+    version, digest = artifact_identity(model_path, datetime(2026, 12, 13, tzinfo=UTC))
+    metadata = {"model_version": version, "model_sha256": digest}
+    metadata_path.write_text(json.dumps(metadata), encoding="utf-8")
+
+    model, loaded_metadata = load_model_artifacts(model_path, metadata_path)
+
+    assert model == {"model": "test"}
+    assert loaded_metadata == metadata
