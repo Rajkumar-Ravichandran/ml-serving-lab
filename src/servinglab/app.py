@@ -23,6 +23,13 @@ META_PATH = ARTIFACTS / "metadata.json"
 class PredictRequest(BaseModel):
     features: list[float] = Field(..., min_length=1, description="Feature vector in training order")
 
+    @field_validator("features", mode="before")
+    @classmethod
+    def reject_boolean_features(cls, values: Any) -> Any:
+        if isinstance(values, list) and any(isinstance(value, bool) for value in values):
+            raise ValueError("features must contain numbers, not booleans")
+        return values
+
     @field_validator("features")
     @classmethod
     def require_finite_features(cls, values: list[float]) -> list[float]:

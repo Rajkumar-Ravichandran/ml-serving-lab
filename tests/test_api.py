@@ -2,9 +2,18 @@ import subprocess
 import sys
 from pathlib import Path
 
+import pytest
 from fastapi.testclient import TestClient
+from pydantic import ValidationError
+
+from servinglab.app import PredictRequest
 
 ROOT = Path(__file__).resolve().parents[1]
+
+
+def test_predict_request_rejects_boolean_features() -> None:
+    with pytest.raises(ValidationError, match="numbers, not booleans"):
+        PredictRequest.model_validate_json('{"features": [true, 1.0]}')
 
 
 def _ensure_artifacts() -> None:
