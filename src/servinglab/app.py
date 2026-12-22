@@ -35,14 +35,30 @@ def load_model_artifacts(model_path: Path, metadata_path: Path) -> tuple[Any, di
             "model artifact checksum does not match metadata; run: python scripts/train.py"
         )
     _validate_model_metadata(metadata)
-    return joblib.load(model_path), metadata
+    model = joblib.load(model_path)
+    _validate_binary_classifier(model)
+    return model, metadata
+
+
+def _validate_binary_classifier(model: Any) -> None:
+    """Ensure response labels match the probability column used by the API."""
+    classes = getattr(model, "classes_", None)
+    if classes is None and hasattr(model, "named_steps"):
+        classifier = model.named_steps.get("clf")
+        classes = getattr(classifier, "classes_", None)
+    try:
+        valid_classes = list(classes) == [0, 1]
+    except TypeError:
+        valid_classes = False
+    if not valid_classes:
+        raise RuntimeError("model artifact must be a binary classifier with class order [0, 1]")
 
 
 def _validate_model_metadata(metadata: Any) -> None:
     """Reject incomplete or unsafe serving metadata before model deserialization."""
     message = "invalid model metadata; run: python scripts/train.py"
     if not isinstance(metadata, dict):
-        raise RuntimeError(message)
+        raise RuntimeError(message)  # noqa: TRY004 -- startup contract uses RuntimeError
 
     n_features = metadata.get("n_features")
     feature_names = metadata.get("feature_names")
