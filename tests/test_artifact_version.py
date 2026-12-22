@@ -6,7 +6,19 @@ import joblib
 import pytest
 
 from scripts.train import artifact_identity
-from servinglab.app import _validate_model_metadata, load_model_artifacts
+from servinglab.app import (
+    _validate_binary_classifier,
+    _validate_model_metadata,
+    load_model_artifacts,
+)
+
+
+class BinaryClassifier:
+    classes_ = (0, 1)
+
+
+class ReversedBinaryClassifier:
+    classes_ = (1, 0)
 
 
 def test_artifact_identity_changes_for_different_models_on_same_day(tmp_path: Path) -> None:
@@ -45,7 +57,8 @@ def test_startup_rejects_model_metadata_checksum_mismatch(tmp_path: Path) -> Non
 def test_startup_loads_model_when_metadata_matches_artifact(tmp_path: Path) -> None:
     model_path = tmp_path / "model.joblib"
     metadata_path = tmp_path / "metadata.json"
-    joblib.dump({"model": "test"}, model_path)
+    model = BinaryClassifier()
+    joblib.dump(model, model_path)
     version, digest = artifact_identity(model_path, datetime(2026, 12, 13, tzinfo=UTC))
     metadata = {
         "model_version": version,
@@ -58,8 +71,38 @@ def test_startup_loads_model_when_metadata_matches_artifact(tmp_path: Path) -> N
 
     model, loaded_metadata = load_model_artifacts(model_path, metadata_path)
 
-    assert model == {"model": "test"}
+    assert isinstance(model, BinaryClassifier)
     assert loaded_metadata == metadata
+
+
+@pytest.mark.parametrize(
+    "model",
+    [ReversedBinaryClassifier(), object(), None],
+)
+def test_startup_rejects_model_with_unsupported_class_order(tmp_path: Path, model: object) -> None:
+    model_path = tmp_path / "model.joblib"
+    metadata_path = tmp_path / "metadata.json"
+    joblib.dump(model, model_path)
+    version, digest = artifact_identity(model_path, datetime(2026, 12, 13, tzinfo=UTC))
+    metadata_path.write_text(
+        json.dumps(
+            {
+                "model_version": version,
+                "model_sha256": digest,
+                "n_features": 1,
+                "feature_names": ["value"],
+                "threshold": 0.5,
+            }
+        ),
+        encoding="utf-8",
+    )
+
+    with pytest.raises(RuntimeError, match=r"class order \[0, 1\]"):
+        load_model_artifacts(model_path, metadata_path)
+
+
+def test_startup_accepts_binary_classifier_with_expected_class_order() -> None:
+    _validate_binary_classifier(BinaryClassifier())
 
 
 @pytest.mark.parametrize(
