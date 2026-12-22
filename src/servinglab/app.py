@@ -34,7 +34,32 @@ def load_model_artifacts(model_path: Path, metadata_path: Path) -> tuple[Any, di
         raise RuntimeError(
             "model artifact checksum does not match metadata; run: python scripts/train.py"
         )
+    _validate_model_metadata(metadata)
     return joblib.load(model_path), metadata
+
+
+def _validate_model_metadata(metadata: Any) -> None:
+    """Reject incomplete or unsafe serving metadata before model deserialization."""
+    message = "invalid model metadata; run: python scripts/train.py"
+    if not isinstance(metadata, dict):
+        raise RuntimeError(message)
+
+    n_features = metadata.get("n_features")
+    feature_names = metadata.get("feature_names")
+    threshold = metadata.get("threshold")
+    if (
+        not isinstance(n_features, int)
+        or isinstance(n_features, bool)
+        or n_features < 1
+        or not isinstance(feature_names, list)
+        or len(feature_names) != n_features
+        or any(not isinstance(name, str) or not name.strip() for name in feature_names)
+        or not isinstance(threshold, (int, float))
+        or isinstance(threshold, bool)
+        or not math.isfinite(threshold)
+        or not 0 <= threshold <= 1
+    ):
+        raise RuntimeError(message)
 
 
 class PredictRequest(BaseModel):

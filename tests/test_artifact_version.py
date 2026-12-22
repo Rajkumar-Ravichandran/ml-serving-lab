@@ -6,7 +6,7 @@ import joblib
 import pytest
 
 from scripts.train import artifact_identity
-from servinglab.app import load_model_artifacts
+from servinglab.app import _validate_model_metadata, load_model_artifacts
 
 
 def test_artifact_identity_changes_for_different_models_on_same_day(tmp_path: Path) -> None:
@@ -47,10 +47,39 @@ def test_startup_loads_model_when_metadata_matches_artifact(tmp_path: Path) -> N
     metadata_path = tmp_path / "metadata.json"
     joblib.dump({"model": "test"}, model_path)
     version, digest = artifact_identity(model_path, datetime(2026, 12, 13, tzinfo=UTC))
-    metadata = {"model_version": version, "model_sha256": digest}
+    metadata = {
+        "model_version": version,
+        "model_sha256": digest,
+        "n_features": 3,
+        "feature_names": ["usage", "tenure", "tickets"],
+        "threshold": 0.5,
+    }
     metadata_path.write_text(json.dumps(metadata), encoding="utf-8")
 
     model, loaded_metadata = load_model_artifacts(model_path, metadata_path)
 
     assert model == {"model": "test"}
     assert loaded_metadata == metadata
+
+
+@pytest.mark.parametrize(
+    "metadata",
+    [
+        None,
+        {"n_features": True, "feature_names": ["usage"], "threshold": 0.5},
+        {"n_features": 2, "feature_names": ["usage"], "threshold": 0.5},
+        {"n_features": 1, "feature_names": [" "], "threshold": 0.5},
+        {"n_features": 1, "feature_names": ["usage"], "threshold": True},
+        {"n_features": 1, "feature_names": ["usage"], "threshold": float("nan")},
+        {"n_features": 1, "feature_names": ["usage"], "threshold": 1.01},
+    ],
+)
+def test_startup_rejects_invalid_serving_metadata(metadata: object) -> None:
+    with pytest.raises(RuntimeError, match="invalid model metadata"):
+        _validate_model_metadata(metadata)
+
+
+def test_startup_accepts_valid_serving_metadata() -> None:
+    _validate_model_metadata(
+        {"n_features": 3, "feature_names": ["usage", "tenure", "tickets"], "threshold": 0.5}
+    )
