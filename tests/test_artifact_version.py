@@ -47,7 +47,13 @@ def test_startup_loads_model_when_metadata_matches_artifact(tmp_path: Path) -> N
     metadata_path = tmp_path / "metadata.json"
     joblib.dump({"model": "test"}, model_path)
     version, digest = artifact_identity(model_path, datetime(2026, 12, 13, tzinfo=UTC))
-    metadata = {"model_version": version, "model_sha256": digest}
+    metadata = {
+        "model_version": version,
+        "model_sha256": digest,
+        "n_features": 3,
+        "feature_names": ["usage", "tenure", "tickets"],
+        "threshold": 0.5,
+    }
     metadata_path.write_text(json.dumps(metadata), encoding="utf-8")
 
     model, loaded_metadata = load_model_artifacts(model_path, metadata_path)
